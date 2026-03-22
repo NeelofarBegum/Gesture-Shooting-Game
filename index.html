@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html>
 <head>
-  <title>Gesture Gun Shooter</title>
+  <title>Gesture Gun Shooter (Fixed)</title>
   <style>
     body {
       margin: 0;
@@ -14,13 +14,10 @@
       border: 2px solid white;
       margin-top: 10px;
     }
-    #ui {
-      margin-top: 10px;
-    }
     button {
       padding: 10px;
+      margin: 10px;
       font-size: 16px;
-      margin: 5px;
     }
     video {
       position: absolute;
@@ -33,18 +30,17 @@
 </head>
 <body>
 
-<h1>🔫 Gesture Gun Shooter</h1>
+<h1>🔫 Gesture Shooter (Easy Mode)</h1>
+<p>👉 Move finger = Aim | ☝️ Finger up = Shoot</p>
 
-<div id="ui">
-  <span id="score">Score: 0</span> |
-  <span id="level">Level: 1</span> |
-  <span id="health">Health: 5</span>
-</div>
+<h3 id="score">Score: 0</h3>
+<h3 id="level">Level: 1</h3>
+<h3 id="health">Health: 5</h3>
 
 <button onclick="restartGame()">🔁 Restart</button>
 
 <canvas id="canvas" width="800" height="500"></canvas>
-<video id="video" autoplay></video>
+<video id="video" autoplay playsinline></video>
 
 <script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands/hands.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils/camera_utils.js"></script>
@@ -63,68 +59,68 @@ let bullets = [];
 
 let lastShot = 0;
 
-// Camera
+// Start camera
 navigator.mediaDevices.getUserMedia({ video: true })
 .then(stream => video.srcObject = stream);
 
-// Enemy spawn
+// Spawn enemies
 function spawnEnemy() {
   enemies.push({
-    x: Math.random()*800,
+    x: Math.random() * 800,
     y: 0,
     speed: 1 + level * 0.5
   });
 }
 
-// Draw everything
+// Draw game
 function draw() {
   ctx.clearRect(0,0,800,500);
 
-  // Draw enemies
+  // Enemies
   ctx.fillStyle = "red";
-  enemies.forEach(e => {
+  enemies.forEach((e, i) => {
     e.y += e.speed;
+
     ctx.beginPath();
     ctx.arc(e.x, e.y, 15, 0, 2*Math.PI);
     ctx.fill();
 
     if (e.y > 500) {
       health--;
-      enemies.splice(enemies.indexOf(e),1);
+      enemies.splice(i,1);
     }
   });
 
-  // Draw bullets
+  // Bullets
   ctx.fillStyle = "yellow";
-  bullets.forEach(b => {
-    b.y -= 5;
+  bullets.forEach((b, i) => {
+    b.y -= 6;
+
     ctx.beginPath();
     ctx.arc(b.x, b.y, 5, 0, 2*Math.PI);
     ctx.fill();
+
+    if (b.y < 0) bullets.splice(i,1);
   });
 
   // Collision
-  enemies.forEach(e => {
-    bullets.forEach(b => {
+  enemies.forEach((e, ei) => {
+    bullets.forEach((b, bi) => {
       if (Math.abs(e.x - b.x) < 15 && Math.abs(e.y - b.y) < 15) {
         score++;
-        enemies.splice(enemies.indexOf(e),1);
-        bullets.splice(bullets.indexOf(b),1);
+        enemies.splice(ei,1);
+        bullets.splice(bi,1);
       }
     });
   });
 
-  // UI update
+  // UI
   document.getElementById("score").innerText = "Score: " + score;
   document.getElementById("level").innerText = "Level: " + level;
   document.getElementById("health").innerText = "Health: " + health;
 
-  // Level up
-  if (score > level * 10) {
-    level++;
-  }
+  if (score > level * 10) level++;
 
-  // Game over
   if (health <= 0) {
     alert("Game Over! Score: " + score);
     restartGame();
@@ -148,26 +144,33 @@ const hands = new Hands({
     `https://cdn.jsdelivr.net/npm/@mediapipe/hands/${file}`
 });
 
+hands.setOptions({
+  maxNumHands: 1,
+  minDetectionConfidence: 0.6,
+  minTrackingConfidence: 0.6
+});
+
 hands.onResults(results => {
   if (!results.multiHandLandmarks) return;
 
   const lm = results.multiHandLandmarks[0];
-  const index = lm[8];
-  const thumb = lm[4];
 
-  const x = index.x * 800;
-  const y = index.y * 500;
+  const indexTip = lm[8];
+  const indexPip = lm[6];
 
-  // Draw crosshair
+  const x = indexTip.x * 800;
+  const y = indexTip.y * 500;
+
+  // Crosshair
   ctx.strokeStyle = "white";
   ctx.beginPath();
   ctx.arc(x, y, 10, 0, 2*Math.PI);
   ctx.stroke();
 
-  const dist = Math.hypot(index.x - thumb.x, index.y - thumb.y);
+  // ☝️ Finger up detection
+  const fingerUp = indexTip.y < indexPip.y;
 
-  // Shoot (pinch)
-  if (dist < 0.05 && Date.now() - lastShot > 300) {
+  if (fingerUp && Date.now() - lastShot > 250) {
     bullets.push({ x: x, y: y });
     lastShot = Date.now();
   }
@@ -182,10 +185,8 @@ const camera = new Camera(video, {
 
 camera.start();
 
-// Spawn enemies repeatedly
-setInterval(spawnEnemy, 1000);
-
 // Start game
+setInterval(spawnEnemy, 1000);
 draw();
 </script>
 
