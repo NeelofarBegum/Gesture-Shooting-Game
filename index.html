@@ -1,0 +1,193 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <title>Gesture Gun Shooter</title>
+  <style>
+    body {
+      margin: 0;
+      text-align: center;
+      background: black;
+      color: white;
+      font-family: Arial;
+    }
+    canvas {
+      border: 2px solid white;
+      margin-top: 10px;
+    }
+    #ui {
+      margin-top: 10px;
+    }
+    button {
+      padding: 10px;
+      font-size: 16px;
+      margin: 5px;
+    }
+    video {
+      position: absolute;
+      bottom: 10px;
+      right: 10px;
+      width: 150px;
+      border-radius: 10px;
+    }
+  </style>
+</head>
+<body>
+
+<h1>🔫 Gesture Gun Shooter</h1>
+
+<div id="ui">
+  <span id="score">Score: 0</span> |
+  <span id="level">Level: 1</span> |
+  <span id="health">Health: 5</span>
+</div>
+
+<button onclick="restartGame()">🔁 Restart</button>
+
+<canvas id="canvas" width="800" height="500"></canvas>
+<video id="video" autoplay></video>
+
+<script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands/hands.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils/camera_utils.js"></script>
+
+<script>
+const canvas = document.getElementById("canvas");
+const ctx = canvas.getContext("2d");
+const video = document.getElementById("video");
+
+let score = 0;
+let level = 1;
+let health = 5;
+
+let enemies = [];
+let bullets = [];
+
+let lastShot = 0;
+
+// Camera
+navigator.mediaDevices.getUserMedia({ video: true })
+.then(stream => video.srcObject = stream);
+
+// Enemy spawn
+function spawnEnemy() {
+  enemies.push({
+    x: Math.random()*800,
+    y: 0,
+    speed: 1 + level * 0.5
+  });
+}
+
+// Draw everything
+function draw() {
+  ctx.clearRect(0,0,800,500);
+
+  // Draw enemies
+  ctx.fillStyle = "red";
+  enemies.forEach(e => {
+    e.y += e.speed;
+    ctx.beginPath();
+    ctx.arc(e.x, e.y, 15, 0, 2*Math.PI);
+    ctx.fill();
+
+    if (e.y > 500) {
+      health--;
+      enemies.splice(enemies.indexOf(e),1);
+    }
+  });
+
+  // Draw bullets
+  ctx.fillStyle = "yellow";
+  bullets.forEach(b => {
+    b.y -= 5;
+    ctx.beginPath();
+    ctx.arc(b.x, b.y, 5, 0, 2*Math.PI);
+    ctx.fill();
+  });
+
+  // Collision
+  enemies.forEach(e => {
+    bullets.forEach(b => {
+      if (Math.abs(e.x - b.x) < 15 && Math.abs(e.y - b.y) < 15) {
+        score++;
+        enemies.splice(enemies.indexOf(e),1);
+        bullets.splice(bullets.indexOf(b),1);
+      }
+    });
+  });
+
+  // UI update
+  document.getElementById("score").innerText = "Score: " + score;
+  document.getElementById("level").innerText = "Level: " + level;
+  document.getElementById("health").innerText = "Health: " + health;
+
+  // Level up
+  if (score > level * 10) {
+    level++;
+  }
+
+  // Game over
+  if (health <= 0) {
+    alert("Game Over! Score: " + score);
+    restartGame();
+  }
+
+  requestAnimationFrame(draw);
+}
+
+// Restart
+function restartGame() {
+  score = 0;
+  level = 1;
+  health = 5;
+  enemies = [];
+  bullets = [];
+}
+
+// Gesture detection
+const hands = new Hands({
+  locateFile: (file) =>
+    `https://cdn.jsdelivr.net/npm/@mediapipe/hands/${file}`
+});
+
+hands.onResults(results => {
+  if (!results.multiHandLandmarks) return;
+
+  const lm = results.multiHandLandmarks[0];
+  const index = lm[8];
+  const thumb = lm[4];
+
+  const x = index.x * 800;
+  const y = index.y * 500;
+
+  // Draw crosshair
+  ctx.strokeStyle = "white";
+  ctx.beginPath();
+  ctx.arc(x, y, 10, 0, 2*Math.PI);
+  ctx.stroke();
+
+  const dist = Math.hypot(index.x - thumb.x, index.y - thumb.y);
+
+  // Shoot (pinch)
+  if (dist < 0.05 && Date.now() - lastShot > 300) {
+    bullets.push({ x: x, y: y });
+    lastShot = Date.now();
+  }
+});
+
+// Camera loop
+const camera = new Camera(video, {
+  onFrame: async () => {
+    await hands.send({ image: video });
+  }
+});
+
+camera.start();
+
+// Spawn enemies repeatedly
+setInterval(spawnEnemy, 1000);
+
+// Start game
+draw();
+</script>
+
+</body>
+</html>
